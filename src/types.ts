@@ -53,10 +53,11 @@ export interface DependencyStatus {
   yt_dlp_source: "managed" | "system" | "none";
   ffmpeg: boolean;
   ffmpeg_version: string;
+  ffmpeg_source: "managed" | "system" | "none";
 }
 
-export interface YtDlpInstallProgress {
-  stage: "checking" | "downloading" | "verifying" | "done" | "error";
+export interface ToolInstallProgress {
+  stage: "checking" | "downloading" | "extracting" | "verifying" | "done" | "error";
   message: string;
   percent: number;
   downloaded_bytes: number;

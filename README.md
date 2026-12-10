@@ -27,12 +27,10 @@
 
 ## 🛠 Системні вимоги
 
-1. **yt-dlp** — встановлюється **автоматично** при запуску додатку з офіційних релізів GitHub (`github.com/yt-dlp/yt-dlp`) з перевіркою контрольної суми `SHA2-256SUMS` та тестом запуску (ручне встановлення не потрібне).
-2. **ffmpeg** (необхідний для зведення відео/аудіо та конвертації)
-   - Arch Linux: `sudo pacman -S ffmpeg`
-   - Ubuntu/Debian: `sudo apt install ffmpeg`
-   - macOS: `brew install ffmpeg`
-   - Windows: `winget install ffmpeg`
+Усі необхідні компоненти встановлюються **автоматично** при запуску додатку (ручне встановлення не потрібне):
+
+1. **yt-dlp** — завантажується з офіційних релізів GitHub (`github.com/yt-dlp/yt-dlp`) з перевіркою `SHA2-256SUMS` та тестом запуску.
+2. **ffmpeg** — завантажується з офіційних збірок (`github.com/yt-dlp/FFmpeg-Builds`) з перевіркою `checksums.sha256` та тестом запуску (на Windows і Linux; на macOS можна встановити через `brew install ffmpeg`).
 
 ---
 

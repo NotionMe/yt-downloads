@@ -1,3 +1,5 @@
+mod ffmpeg;
+mod installer;
 mod yt_dlp;
 
 use regex::Regex;
@@ -15,6 +17,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 pub struct AppState {
     pub current_child: Arc<Mutex<Option<u32>>>,
     pub yt_dlp_install_lock: Arc<tauri::async_runtime::Mutex<()>>,
+    pub ffmpeg_install_lock: Arc<tauri::async_runtime::Mutex<()>>,
 }
 
 // ── Data types ──────────────────────────────────────────────────────────────
@@ -73,6 +76,7 @@ pub struct DependencyStatus {
     pub yt_dlp_source: String,
     pub ffmpeg: bool,
     pub ffmpeg_version: String,
+    pub ffmpeg_source: String,
 }
 
 // CREATE_NO_WINDOW — prevents a console window from flashing on Windows
@@ -141,7 +145,10 @@ async fn check_dependencies(app: AppHandle) -> Result<DependencyStatus, String> 
             Some((_, version, source)) => (true, version, source.to_string()),
             None => (false, String::new(), "none".to_string()),
         };
-        let (ffmpeg, ffmpeg_version) = check_binary("ffmpeg", "-version");
+        let (ffmpeg, ffmpeg_version, ffmpeg_source) = match ffmpeg::resolve_ffmpeg_binary(&app) {
+            Some((_, version, source)) => (true, version, source.to_string()),
+            None => (false, String::new(), "none".to_string()),
+        };
 
         Ok(DependencyStatus {
             yt_dlp,
@@ -149,6 +156,7 @@ async fn check_dependencies(app: AppHandle) -> Result<DependencyStatus, String> 
             yt_dlp_source,
             ffmpeg,
             ffmpeg_version,
+            ffmpeg_source,
         })
     })
     .await
@@ -162,6 +170,16 @@ async fn install_yt_dlp(
     force: bool,
 ) -> Result<DependencyStatus, String> {
     yt_dlp::ensure_yt_dlp(&app, &state, force).await?;
+    check_dependencies(app).await
+}
+
+#[tauri::command]
+async fn install_ffmpeg(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    force: bool,
+) -> Result<DependencyStatus, String> {
+    ffmpeg::ensure_ffmpeg(&app, &state, force).await?;
     check_dependencies(app).await
 }
 
@@ -588,9 +606,17 @@ async fn download_video(
         args.push(browser.trim().to_string());
     }
 
-    args.push(url);
-
     let (yt_dlp_cmd, _, _) = yt_dlp::ensure_yt_dlp(&app, &state, false).await?;
+    let (ffmpeg_cmd, _, ffmpeg_source) = ffmpeg::ensure_ffmpeg(&app, &state, false).await?;
+
+    if ffmpeg_source == "managed" {
+        if let Some(ffmpeg_dir) = std::path::Path::new(&ffmpeg_cmd).parent() {
+            args.push("--ffmpeg-location".to_string());
+            args.push(ffmpeg_dir.to_string_lossy().to_string());
+        }
+    }
+
+    args.push(url);
 
     let mut child = no_window_cmd(&yt_dlp_cmd)
         .args(&args)
@@ -747,6 +773,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             check_dependencies,
             install_yt_dlp,
+            install_ffmpeg,
             get_video_info,
             download_video,
             get_default_download_dir,

@@ -20,7 +20,7 @@ import type {
   VideoInfo,
   ProgressPayload,
   DependencyStatus,
-  YtDlpInstallProgress,
+  ToolInstallProgress,
   DownloadType,
 } from "./types";
 
@@ -31,6 +31,134 @@ function formatBytes(bytes: number): string {
   return `${(bytes / 1024).toFixed(0)} КБ`;
 }
 
+interface ToolInstallBannerProps {
+  toolName: string;
+  repoLabel: string;
+  installing: boolean;
+  progress: ToolInstallProgress | null;
+  error: string | null;
+  justInstalledVersion: string | null;
+  onRetry: () => void;
+  onDismissSuccess: () => void;
+}
+
+function ToolInstallBanner({
+  toolName,
+  repoLabel,
+  installing,
+  progress,
+  error,
+  justInstalledVersion,
+  onRetry,
+  onDismissSuccess,
+}: ToolInstallBannerProps) {
+  if (installing) {
+    return (
+      <div className="mb-4 rounded-2xl border border-blue-700/50 bg-blue-950/30 p-4">
+        <div className="flex items-start gap-2.5 text-sm text-blue-200">
+          <DownloadCloud size={18} className="mt-0.5 shrink-0 text-blue-400" />
+          <div className="flex-1 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-semibold flex items-center gap-2">
+                <Loader2 size={14} className="animate-spin text-blue-400" />
+                <span>
+                  {progress?.message || `Автоматичне встановлення ${toolName}...`}
+                </span>
+              </p>
+              {progress && progress.total_bytes > 0 && (
+                <span className="text-xs font-mono text-blue-300">
+                  {progress.percent.toFixed(0)}%
+                </span>
+              )}
+            </div>
+
+            <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-800">
+              <div
+                className={`h-full rounded-full bg-blue-500 transition-all duration-200 ${
+                  !progress || progress.total_bytes === 0 || progress.stage === "extracting"
+                    ? "animate-pulse"
+                    : ""
+                }`}
+                style={{
+                  width:
+                    progress && progress.total_bytes > 0
+                      ? `${Math.min(Math.max(progress.percent, 0), 100)}%`
+                      : "100%",
+                }}
+              />
+            </div>
+
+            <div className="flex items-center justify-between text-xs text-blue-300/80">
+              <span className="flex items-center gap-1">
+                <ShieldCheck size={13} className="text-emerald-400" />
+                Офіційний реліз GitHub ({repoLabel}) + перевірка SHA-256
+              </span>
+              {progress && progress.downloaded_bytes > 0 && (
+                <span className="font-mono">
+                  {formatBytes(progress.downloaded_bytes)}
+                  {progress.total_bytes > 0
+                    ? ` / ${formatBytes(progress.total_bytes)}`
+                    : ""}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="mb-4 rounded-2xl border border-red-700/50 bg-red-950/30 p-4">
+        <div className="flex items-start justify-between gap-3 text-sm text-red-200">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle size={18} className="mt-0.5 shrink-0 text-red-400" />
+            <div>
+              <p className="font-semibold">
+                Не вдалося автоматично встановити {toolName}
+              </p>
+              <p className="mt-1 text-xs text-red-300/90">{error}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="shrink-0 rounded-lg border border-red-700/60 bg-red-900/40 px-3 py-1.5 text-xs font-medium text-red-100 hover:bg-red-800/60 transition"
+          >
+            Повторити
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (justInstalledVersion) {
+    return (
+      <div className="mb-4 flex items-center justify-between rounded-xl border border-emerald-700/40 bg-emerald-950/25 px-3.5 py-2.5 text-xs text-emerald-300">
+        <div className="flex items-center gap-2">
+          <CheckCircle2 size={15} className="shrink-0 text-emerald-400" />
+          <span>
+            <strong>
+              {toolName} {justInstalledVersion}
+            </strong>{" "}
+            встановлено з офіційного GitHub ({repoLabel}) та перевірено (SHA-256).
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onDismissSuccess}
+          className="ml-2 text-emerald-400 hover:text-emerald-200"
+        >
+          <XCircle size={15} />
+        </button>
+      </div>
+    );
+  }
+
+  return null;
+}
+
 export default function App() {
   const [videoInfo, setVideoInfo] = useState<VideoInfo | null>(null);
   const [loading, setLoading] = useState(false);
@@ -39,9 +167,13 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [deps, setDeps] = useState<DependencyStatus | null>(null);
   const [installingYtDlp, setInstallingYtDlp] = useState(false);
-  const [ytDlpProgress, setYtDlpProgress] = useState<YtDlpInstallProgress | null>(null);
+  const [ytDlpProgress, setYtDlpProgress] = useState<ToolInstallProgress | null>(null);
   const [ytDlpInstallError, setYtDlpInstallError] = useState<string | null>(null);
   const [ytDlpJustInstalled, setYtDlpJustInstalled] = useState<string | null>(null);
+  const [installingFfmpeg, setInstallingFfmpeg] = useState(false);
+  const [ffmpegProgress, setFfmpegProgress] = useState<ToolInstallProgress | null>(null);
+  const [ffmpegInstallError, setFfmpegInstallError] = useState<string | null>(null);
+  const [ffmpegJustInstalled, setFfmpegJustInstalled] = useState<string | null>(null);
   const [defaultOutputDir, setDefaultOutputDir] = useState("");
   const [activeOutputDir, setActiveOutputDir] = useState("");
 
@@ -62,21 +194,53 @@ export default function App() {
     }
   }, []);
 
-  // Check dependencies, auto-install yt-dlp if missing, and get default Downloads folder
+  const runInstallFfmpeg = useCallback(async (force: boolean) => {
+    setInstallingFfmpeg(true);
+    setFfmpegInstallError(null);
+    setFfmpegJustInstalled(null);
+    try {
+      const updatedDeps = await invoke<DependencyStatus>("install_ffmpeg", { force });
+      setDeps(updatedDeps);
+      if (updatedDeps.ffmpeg) {
+        setFfmpegJustInstalled(updatedDeps.ffmpeg_version);
+      }
+    } catch (e) {
+      setFfmpegInstallError(String(e));
+    } finally {
+      setInstallingFfmpeg(false);
+    }
+  }, []);
+
+  // Check dependencies, auto-install yt-dlp & ffmpeg if missing, and get default Downloads folder
   useEffect(() => {
     let active = true;
 
-    const unlistenInstall = listen<YtDlpInstallProgress>(
+    const refreshDeps = () => {
+      invoke<DependencyStatus>("check_dependencies")
+        .then((status) => {
+          if (active) setDeps(status);
+        })
+        .catch(() => {});
+    };
+
+    const unlistenYtDlp = listen<ToolInstallProgress>(
       "yt-dlp-install-progress",
       (event) => {
         if (!active) return;
         setYtDlpProgress(event.payload);
         if (event.payload.stage === "done") {
-          invoke<DependencyStatus>("check_dependencies")
-            .then((status) => {
-              if (active) setDeps(status);
-            })
-            .catch(() => {});
+          refreshDeps();
+        }
+      }
+    );
+
+    const unlistenFfmpeg = listen<ToolInstallProgress>(
+      "ffmpeg-install-progress",
+      (event) => {
+        if (!active) return;
+        setFfmpegProgress(event.payload);
+        if (event.payload.stage === "done") {
+          refreshDeps();
         }
       }
     );
@@ -87,6 +251,9 @@ export default function App() {
         setDeps(status);
         if (!status.yt_dlp) {
           runInstallYtDlp(false);
+        }
+        if (!status.ffmpeg) {
+          runInstallFfmpeg(false);
         }
       })
       .catch(() => {});
@@ -101,9 +268,10 @@ export default function App() {
 
     return () => {
       active = false;
-      unlistenInstall.then((fn) => fn());
+      unlistenYtDlp.then((fn) => fn());
+      unlistenFfmpeg.then((fn) => fn());
     };
-  }, [runInstallYtDlp]);
+  }, [runInstallYtDlp, runInstallFfmpeg]);
 
   // Listen for download progress events
   useEffect(() => {
@@ -223,8 +391,6 @@ export default function App() {
     }
   };
 
-  const missingFfmpeg = deps && !deps.ffmpeg;
-
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">
       {/* Header */}
@@ -262,6 +428,24 @@ export default function App() {
             </button>
           )}
 
+          {deps?.ffmpeg && (
+            <button
+              type="button"
+              onClick={() => runInstallFfmpeg(true)}
+              disabled={installingFfmpeg || downloading || loading}
+              title={`Перевірити та оновити ffmpeg ${deps.ffmpeg_version} (джерело: ${
+                deps.ffmpeg_source === "managed" ? "вбудований (GitHub)" : "системний PATH"
+              })`}
+              className="hidden sm:flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-400 hover:text-zinc-200 hover:border-zinc-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <RefreshCw
+                size={12}
+                className={installingFfmpeg ? "animate-spin text-blue-400" : ""}
+              />
+              <span>ffmpeg</span>
+            </button>
+          )}
+
           {defaultOutputDir && (
             <button
               type="button"
@@ -275,125 +459,28 @@ export default function App() {
         </div>
       </div>
 
-      {/* Automatic yt-dlp installation & verification banner */}
-      {installingYtDlp && (
-        <div className="mb-5 rounded-2xl border border-blue-700/50 bg-blue-950/30 p-4">
-          <div className="flex items-start gap-2.5 text-sm text-blue-200">
-            <DownloadCloud size={18} className="mt-0.5 shrink-0 text-blue-400" />
-            <div className="flex-1 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <p className="font-semibold flex items-center gap-2">
-                  <Loader2 size={14} className="animate-spin text-blue-400" />
-                  <span>
-                    {ytDlpProgress?.message || "Автоматичне встановлення yt-dlp..."}
-                  </span>
-                </p>
-                {ytDlpProgress && ytDlpProgress.total_bytes > 0 && (
-                  <span className="text-xs font-mono text-blue-300">
-                    {ytDlpProgress.percent.toFixed(0)}%
-                  </span>
-                )}
-              </div>
+      {/* Automatic tool installation & verification banners */}
+      <ToolInstallBanner
+        toolName="yt-dlp"
+        repoLabel="github.com/yt-dlp/yt-dlp"
+        installing={installingYtDlp}
+        progress={ytDlpProgress}
+        error={ytDlpInstallError}
+        justInstalledVersion={ytDlpJustInstalled}
+        onRetry={() => runInstallYtDlp(false)}
+        onDismissSuccess={() => setYtDlpJustInstalled(null)}
+      />
 
-              <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-800">
-                <div
-                  className={`h-full rounded-full bg-blue-500 transition-all duration-200 ${
-                    !ytDlpProgress || ytDlpProgress.total_bytes === 0 ? "animate-pulse" : ""
-                  }`}
-                  style={{
-                    width:
-                      ytDlpProgress && ytDlpProgress.total_bytes > 0
-                        ? `${Math.min(Math.max(ytDlpProgress.percent, 0), 100)}%`
-                        : "100%",
-                  }}
-                />
-              </div>
-
-              <div className="flex items-center justify-between text-xs text-blue-300/80">
-                <span className="flex items-center gap-1">
-                  <ShieldCheck size={13} className="text-emerald-400" />
-                  Офіційний реліз GitHub (github.com/yt-dlp/yt-dlp) + перевірка SHA-256
-                </span>
-                {ytDlpProgress && ytDlpProgress.downloaded_bytes > 0 && (
-                  <span className="font-mono">
-                    {formatBytes(ytDlpProgress.downloaded_bytes)}
-                    {ytDlpProgress.total_bytes > 0
-                      ? ` / ${formatBytes(ytDlpProgress.total_bytes)}`
-                      : ""}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* yt-dlp installation error */}
-      {!installingYtDlp && ytDlpInstallError && (
-        <div className="mb-5 rounded-2xl border border-red-700/50 bg-red-950/30 p-4">
-          <div className="flex items-start justify-between gap-3 text-sm text-red-200">
-            <div className="flex items-start gap-2.5">
-              <AlertTriangle size={18} className="mt-0.5 shrink-0 text-red-400" />
-              <div>
-                <p className="font-semibold">Не вдалося автоматично встановити yt-dlp</p>
-                <p className="mt-1 text-xs text-red-300/90">{ytDlpInstallError}</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => runInstallYtDlp(false)}
-              className="shrink-0 rounded-lg border border-red-700/60 bg-red-900/40 px-3 py-1.5 text-xs font-medium text-red-100 hover:bg-red-800/60 transition"
-            >
-              Повторити
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* yt-dlp verified confirmation */}
-      {!installingYtDlp && !ytDlpInstallError && ytDlpJustInstalled && (
-        <div className="mb-5 flex items-center justify-between rounded-xl border border-emerald-700/40 bg-emerald-950/25 px-3.5 py-2.5 text-xs text-emerald-300">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 size={15} className="shrink-0 text-emerald-400" />
-            <span>
-              <strong>yt-dlp {ytDlpJustInstalled}</strong> встановлено з офіційного GitHub та перевірено (SHA-256).
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setYtDlpJustInstalled(null)}
-            className="ml-2 text-emerald-400 hover:text-emerald-200"
-          >
-            <XCircle size={15} />
-          </button>
-        </div>
-      )}
-
-      {/* FFmpeg dependency warning */}
-      {missingFfmpeg && (
-        <div className="mb-5 rounded-2xl border border-yellow-700/50 bg-yellow-900/20 p-4">
-          <div className="flex items-start gap-2.5 text-sm text-yellow-300">
-            <AlertTriangle size={18} className="mt-0.5 shrink-0 text-yellow-400" />
-            <div>
-              <p className="font-semibold">Системний компонент ffmpeg не знайдено:</p>
-              <p className="mt-1 text-xs">
-                • <strong>ffmpeg</strong> потрібен для зведення відео/аудіо та конвертації. Windows:{" "}
-                <code className="rounded bg-zinc-800 px-1.5 py-0.5 text-zinc-200">
-                  winget install ffmpeg
-                </code>
-                , Linux:{" "}
-                <code className="rounded bg-zinc-800 px-1.5 py-0.5 text-zinc-200">
-                  sudo pacman -S ffmpeg
-                </code>{" "}
-                /{" "}
-                <code className="rounded bg-zinc-800 px-1.5 py-0.5 text-zinc-200">
-                  sudo apt install ffmpeg
-                </code>
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
+      <ToolInstallBanner
+        toolName="ffmpeg"
+        repoLabel="github.com/yt-dlp/FFmpeg-Builds"
+        installing={installingFfmpeg}
+        progress={ffmpegProgress}
+        error={ffmpegInstallError}
+        justInstalledVersion={ffmpegJustInstalled}
+        onRetry={() => runInstallFfmpeg(false)}
+        onDismissSuccess={() => setFfmpegJustInstalled(null)}
+      />
 
       {/* URL Input */}
       <UrlInput onSubmit={handleAnalyze} loading={loading} />
