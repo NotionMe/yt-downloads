@@ -27,13 +27,7 @@
 
 ## 🛠 Системні вимоги
 
-Для роботи завантажувача у вашій системі мають бути встановлені:
-
-1. **yt-dlp**
-   - Arch Linux: `sudo pacman -S yt-dlp`
-   - Ubuntu/Debian: `sudo apt install yt-dlp` або `pip install yt-dlp`
-   - macOS: `brew install yt-dlp`
-   - Windows: `winget install yt-dlp`
+1. **yt-dlp** — встановлюється **автоматично** при запуску додатку з офіційних релізів GitHub (`github.com/yt-dlp/yt-dlp`) з перевіркою контрольної суми `SHA2-256SUMS` та тестом запуску (ручне встановлення не потрібне).
 2. **ffmpeg** (необхідний для зведення відео/аудіо та конвертації)
    - Arch Linux: `sudo pacman -S ffmpeg`
    - Ubuntu/Debian: `sudo apt install ffmpeg`
