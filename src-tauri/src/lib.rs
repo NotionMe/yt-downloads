@@ -1,3 +1,5 @@
+mod yt_dlp;
+
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader};
@@ -12,6 +14,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 #[derive(Default)]
 pub struct AppState {
     pub current_child: Arc<Mutex<Option<u32>>>,
+    pub yt_dlp_install_lock: Arc<tauri::async_runtime::Mutex<()>>,
 }
 
 // ── Data types ──────────────────────────────────────────────────────────────
@@ -67,6 +70,7 @@ pub struct ProgressPayload {
 pub struct DependencyStatus {
     pub yt_dlp: bool,
     pub yt_dlp_version: String,
+    pub yt_dlp_source: String,
     pub ffmpeg: bool,
     pub ffmpeg_version: String,
 }
@@ -76,7 +80,7 @@ pub struct DependencyStatus {
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
-fn no_window_cmd(program: &str) -> Command {
+pub(crate) fn no_window_cmd(program: &str) -> Command {
     #[cfg_attr(not(target_os = "windows"), allow(unused_mut))]
     let mut cmd = Command::new(program);
     #[cfg(target_os = "windows")]
@@ -103,7 +107,7 @@ fn output_dir_or_default(output_dir: String) -> String {
     }
 }
 
-fn check_binary(name: &str, version_flag: &str) -> (bool, String) {
+pub(crate) fn check_binary(name: &str, version_flag: &str) -> (bool, String) {
     match no_window_cmd(name).arg(version_flag).output() {
         Ok(output) => {
             let version = String::from_utf8_lossy(&output.stdout)
@@ -131,20 +135,34 @@ fn check_binary(name: &str, version_flag: &str) -> (bool, String) {
 // ── Tauri commands ──────────────────────────────────────────────────────────
 
 #[tauri::command]
-async fn check_dependencies() -> Result<DependencyStatus, String> {
+async fn check_dependencies(app: AppHandle) -> Result<DependencyStatus, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let (yt_dlp, yt_dlp_version) = check_binary("yt-dlp", "--version");
+        let (yt_dlp, yt_dlp_version, yt_dlp_source) = match yt_dlp::resolve_yt_dlp_binary(&app) {
+            Some((_, version, source)) => (true, version, source.to_string()),
+            None => (false, String::new(), "none".to_string()),
+        };
         let (ffmpeg, ffmpeg_version) = check_binary("ffmpeg", "-version");
 
         Ok(DependencyStatus {
             yt_dlp,
             yt_dlp_version,
+            yt_dlp_source,
             ffmpeg,
             ffmpeg_version,
         })
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn install_yt_dlp(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    force: bool,
+) -> Result<DependencyStatus, String> {
+    yt_dlp::ensure_yt_dlp(&app, &state, force).await?;
+    check_dependencies(app).await
 }
 
 #[tauri::command]
@@ -207,14 +225,21 @@ fn cancel_download(state: State<'_, AppState>) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn get_video_info(url: String, browser: String) -> Result<VideoInfo, String> {
+async fn get_video_info(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    url: String,
+    browser: String,
+) -> Result<VideoInfo, String> {
+    let (yt_dlp_cmd, _, _) = yt_dlp::ensure_yt_dlp(&app, &state, false).await?;
+
     tauri::async_runtime::spawn_blocking(move || {
         let clean_url = url.trim();
         if clean_url.is_empty() {
             return Err("Вкажіть посилання на відео".to_string());
         }
 
-        let mut cmd = no_window_cmd("yt-dlp");
+        let mut cmd = no_window_cmd(&yt_dlp_cmd);
         cmd.args([
             "--dump-json",
             "--no-warnings",
@@ -565,7 +590,9 @@ async fn download_video(
 
     args.push(url);
 
-    let mut child = no_window_cmd("yt-dlp")
+    let (yt_dlp_cmd, _, _) = yt_dlp::ensure_yt_dlp(&app, &state, false).await?;
+
+    let mut child = no_window_cmd(&yt_dlp_cmd)
         .args(&args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -719,6 +746,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             check_dependencies,
+            install_yt_dlp,
             get_video_info,
             download_video,
             get_default_download_dir,

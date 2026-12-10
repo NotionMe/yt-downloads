@@ -50,6 +50,16 @@ export interface ProgressPayload {
 export interface DependencyStatus {
   yt_dlp: boolean;
   yt_dlp_version: string;
+  yt_dlp_source: "managed" | "system" | "none";
   ffmpeg: boolean;
   ffmpeg_version: string;
+}
+
+export interface YtDlpInstallProgress {
+  stage: "checking" | "downloading" | "verifying" | "done" | "error";
+  message: string;
+  percent: number;
+  downloaded_bytes: number;
+  total_bytes: number;
+  version: string;
 }

@@ -66,11 +66,12 @@ jobs:
           releaseBody: |
             ## Встановлення
 
-            Перед запуском переконайтесь що встановлені `yt-dlp` та `ffmpeg`.
+            `yt-dlp` завантажується та перевіряється додатком автоматично з офіційного GitHub при першому запуску.
+            Для зведення та конвертації відео/аудіо переконайтесь що встановлений `ffmpeg`:
 
-            - **Linux (Arch):** `sudo pacman -S yt-dlp ffmpeg`
-            - **Linux (Ubuntu/Debian):** `sudo apt install yt-dlp ffmpeg`
-            - **Windows:** `winget install yt-dlp` та `winget install ffmpeg`
+            - **Linux (Arch):** `sudo pacman -S ffmpeg`
+            - **Linux (Ubuntu/Debian):** `sudo apt install ffmpeg`
+            - **Windows:** `winget install ffmpeg`
 
             ## Файли
 
